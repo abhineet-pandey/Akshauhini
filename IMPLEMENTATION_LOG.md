@@ -228,7 +228,7 @@ Verification: TypeScript and Vite build, UI packaged, Chrome screenshots of the 
 - [x] SDK: `init(..., version=)`, `AKSHAUHINI_APP_VERSION`, automatic git commit; `office.llm(...)` traces calls (prompts/responses only when capture is enabled, clipped to 4,000 characters); `office.evaluate(...)` records `eval.recorded`; runs from `init()`/`with Office(app_id=...)` now end with `run.completed`/`run.failed`.
 - [ ] Natural-language questions over Insights with a local model, and alerting when a regression is detected.
 
-## Calm themes, realistic faces and secret redaction
+## Calm themes, realistic faces and secret redaction (0.3.0)
 
 - [x] Three calm colour themes: Aurora (teal night), Fjord (slate blue) and Mist (pale sea glass), with their own office palettes, desk colours and translucent panels. Original and Retro are unchanged.
 - [x] `web/src/Face.ts` draws more realistic characters: 18 hairstyles, beards, glasses, freckles, older faces, natural hair and eye colours matched to skin tone, and expressions for done, error and speaking. The same agent keeps the same face until Re-hire.
