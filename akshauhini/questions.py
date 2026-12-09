@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from .models import Answer, Route
 from .protocol import Event
+from .redact import redact_data, redact_text, enabled as redacting
 
 class Questions:
     """Durable routing inbox with atomic telemetry, leases and evidence-bearing answers."""
@@ -23,11 +24,13 @@ class Questions:
             store.db.execute('CREATE INDEX IF NOT EXISTS questions_inbox ON questions(run_id,assigned_agent_id,status)')
 
     def _event(self, run, agent, type, id, **data):
-        event = Event(run_id=run,agent_id=agent,type=type,data={'question_id':id,**data})
+        event = Event(run_id=run,agent_id=agent,type=type,data={'question_id':id,**redact_data(data)})
         self.store.db.execute('INSERT INTO events(event_id,run_id,payload) VALUES(?,?,?)',(event.event_id,run,event.model_dump_json()))
 
     def create(self, run_id, agent_id, question, source="agent", answer=None, model=None):
         id, now = str(uuid4()), datetime.now(timezone.utc).isoformat()
+        if redacting():
+            question, answer = redact_text(question), answer and redact_text(answer)
         with self.store.lock, self.store.db:
             self.store.db.execute('BEGIN IMMEDIATE')
             count=self.store.db.execute("SELECT COUNT(*) FROM questions WHERE run_id=? AND status IN ('pending','delivered')",(run_id,)).fetchone()[0]
@@ -110,6 +113,10 @@ class Questions:
 
     def answer(self, run, agent, id, reply: Answer):
         now=datetime.now(timezone.utc).isoformat()
+        if redacting():   # the delivery token is checked, never stored, so only the answer's content is redacted
+            reply=reply.model_copy(update={'answer':redact_text(reply.answer),
+                                           'findings':[f.model_copy(update=redact_data(f.model_dump(include={'title','excerpt'}))) for f in reply.findings],
+                                           'progress':reply.progress and reply.progress.model_copy(update=redact_data(reply.progress.model_dump(exclude={'state','task_id','completed_units','total_units'})))})
         progress=reply.progress.model_dump() if reply.progress else None
         findings=[f.model_dump() for f in reply.findings]
         with self.store.lock, self.store.db:

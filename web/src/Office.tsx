@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Application,Container,Graphics,Text,TextStyle} from 'pixi.js';
+import type {CharacterLook} from './theme';
 import {OfficeEngine,Point,stations,desk,deskPoint,DOOR,activeStations} from './engine';
 import {drawCharacter,drawClassicCharacter,drawDeskDeco,identity} from './Character';
 import {hireSalt} from './looks';
@@ -9,6 +10,13 @@ import {Theme,FlatTheme} from './theme';
 
 const iso = (p:Point)=>({x:(p.x-p.y)*37, y:(p.x+p.y)*20});
 const BODY_FRAME_MS=1000/30;
+/** Up to this many figures on the floor animate at the full frame rate even when nobody walks; busier floors
+ *  drop idle animation to BODY_FRAME_MS to bound the cost of redrawing every figure. */
+const SMOOTH_IDLE_FIGURES=16;
+/** Render every text in a layer at `res`, so labels stay sharp when the camera zooms in. */
+function sharpenText(c:Container,res:number){
+  for(const ch of c.children){if(ch instanceof Text){if(ch.resolution!==res)ch.resolution=res;}else if(ch instanceof Container)sharpenText(ch,res);}
+}
 
 /** The isometric themes. The flat ones are drawn by FlatOffice instead. */
 export type OfficeTheme=Exclude<Theme,FlatTheme>;
@@ -17,7 +25,7 @@ export type OfficeTheme=Exclude<Theme,FlatTheme>;
 type Ink={name:number;idle:number;working:number;error:number;bubble:number;selection:number;shadowAlpha:number};
 const DARK_INK:Ink={name:0xe2e8f0,idle:0x38bdf8,working:0x34d399,error:0xf87171,bubble:0x00f5d4,selection:0xfbbf24,shadowAlpha:1};
 
-/** Every theme reskins the office canvas; all are dark except `light`, which also supplies its own ink. */
+/** Every theme reskins the office canvas; all are dark except `light` and `mist`, which supply their own ink. */
 type Palette={
   ink?:Ink;
   station:Record<string,number>;
@@ -131,7 +139,59 @@ const LIGHT_PALETTE:Palette={
   dust:0x7890a8, fogNear:0xffffff, fogFar:0xdbeafe, bubbleBg:0xffffff,
 };
 
-const OFFICE_PALETTES:Record<OfficeTheme,Palette>={cool:COOL_PALETTE,original:COOL_PALETTE,light:LIGHT_PALETTE,warm:WARM_PALETTE,retro:RETRO_PALETTE,classical:CLASSICAL_PALETTE,arcade:ARCADE_PALETTE};
+/** Aurora theme: deep teal night with soft seafoam and lavender, nothing neon. */
+const AURORA_PALETTE:Palette={
+  ink:{name:0xdcebea,idle:0x8fb8d8,working:0x86d9b4,error:0xe58f95,bubble:0xb9e6de,selection:0xc3b8f0,shadowAlpha:1},
+  station:{research:0x7fd1c7, archive:0xd9bd8f, database:0x86b6dc,
+    engineering:0x86d0a8, compute:0xb0a6e6, human:0xdf9aa8, meeting:0x79c3cf},
+  canvasBg:0x0a1418,
+  floorZones:[[0x14242a,0x112025],[0x132630,0x10212a],[0x12272a,0x0f2225],[0x162432,0x131f2b]],
+  floorCollab:0x1a2f38, floorEdgeStep:14,
+  grid:0x24434b, conduitGold:0x7fd1c7, conduitGreen:0xa79de0, meetingRing:0x79c3cf,
+  wallA:0x101e24, wallB:0x13242b, crown:0x1f3a42, baseboardBright:0x6fbfb6, baseboardDim:0x2c5158,
+  casingBg:0x0d191e, casingStroke:0x28474f, glassOuter:0x081215, glassTop:0x2b3f63, glassBottom:0x1c5256,
+  towers:[0x11232b,0x152a33,0x0e1d24], towerLine:0x2a4a54, beacon:0xdf9aa8,
+  litWindowA:0x9fdcd4, litWindowB:0xe6d3ad, star1:0xeaf6f4, star2:0xc3b8f0,
+  mullion:0x28474f, glare:0xe6f5f3, sillBright:0x7fd1c7, sillDim:0x3f7377,
+  dust:0x9fdcd4, fogNear:0x0d2226, fogFar:0x171d36, bubbleBg:0x0f1e24,
+};
+
+/** Fjord theme: matte slate blue, lighter than the other dark themes, with muted Nordic accents. */
+const FJORD_PALETTE:Palette={
+  ink:{name:0xe8eef5,idle:0x9cc4e4,working:0xa5cfae,error:0xe79a9a,bubble:0xd5e6f3,selection:0xecd09a,shadowAlpha:.75},
+  station:{research:0x93c5e0, archive:0xdcb78c, database:0x88a9dc,
+    engineering:0x9cc7a5, compute:0xb6a5d6, human:0xd99aa0, meeting:0x8fc4c8},
+  canvasBg:0x1c2430,
+  floorZones:[[0x303c4d,0x2b3646],[0x2d3d50,0x283748],[0x2d3e48,0x283841],[0x323b50,0x2d3548]],
+  floorCollab:0x374659, floorEdgeStep:18,
+  grid:0x45566c, conduitGold:0x9cc4e4, conduitGreen:0x9cc7a5, meetingRing:0x8fc4c8,
+  wallA:0x273241, wallB:0x2c3848, crown:0x3d4c60, baseboardBright:0x8fb4d1, baseboardDim:0x4d617a,
+  casingBg:0x222c39, casingStroke:0x4a5c73, glassOuter:0x1a222d, glassTop:0x5a7896, glassBottom:0x86a5b8,
+  towers:[0x3a4b5f,0x42556b,0x334355], towerLine:0x566b84, beacon:0xd99aa0,
+  litWindowA:0xd5e6f3, litWindowB:0xecd9b4, star1:0xf2f6fa, star2:0xd5e6f3,
+  mullion:0x4a5c73, glare:0xf2f6fa, sillBright:0x9cc4e4, sillDim:0x5f7893,
+  dust:0xb9d3e6, fogNear:0x2a3646, fogFar:0x35475c, bubbleBg:0x222c39,
+};
+
+/** Mist theme: a pale sea-glass office in soft morning light. */
+const MIST_PALETTE:Palette={
+  ink:{name:0x1f3438,idle:0x2f6690,working:0x2c7256,error:0xa8444c,bubble:0x1f3438,selection:0x7262b0,shadowAlpha:.28},
+  station:{research:0x3a8794, archive:0xa87a45, database:0x4c7cac,
+    engineering:0x468a6a, compute:0x7d70b4, human:0xb8626f, meeting:0x3d8f90},
+  canvasBg:0xe2ebeb,
+  floorZones:[[0xf2f7f6,0xe9f1f0],[0xecf5f6,0xe2eef0],[0xebf5ef,0xe1ede6],[0xf0f2f8,0xe6eaf2]],
+  floorCollab:0xdcebeb, floorEdgeStep:12,
+  grid:0xb4c8c9, conduitGold:0x4b98a2, conduitGreen:0x8d82c0, meetingRing:0x3d8f90,
+  wallA:0xd5e1e1, wallB:0xdde8e7, crown:0xbdcfcf, baseboardBright:0x5a9ca3, baseboardDim:0x9db8ba,
+  casingBg:0xf2f7f6, casingStroke:0xabc2c3, glassOuter:0xc5dde0, glassTop:0xdcebf2, glassBottom:0xbfdcd8,
+  towers:[0x9fb9bd,0x8eabb1,0xafc5c8], towerLine:0x7f9ca2, beacon:0xb8626f,
+  litWindowA:0xffffff, litWindowB:0xf7ecd2, star1:0xffffff, star2:0xffffff,
+  mullion:0xabc2c3, glare:0xffffff, sillBright:0x5a9ca3, sillDim:0x9db8ba,
+  dust:0x7f9ca2, fogNear:0xffffff, fogFar:0xdcebe8, bubbleBg:0xfafdfc,
+};
+
+const OFFICE_PALETTES:Record<OfficeTheme,Palette>={cool:COOL_PALETTE,original:COOL_PALETTE,
+  aurora:AURORA_PALETTE,fjord:FJORD_PALETTE,mist:MIST_PALETTE,light:LIGHT_PALETTE,warm:WARM_PALETTE,retro:RETRO_PALETTE,classical:CLASSICAL_PALETTE,arcade:ARCADE_PALETTE};
 
 const STATION_NAMES:Record<string,string>={
   manager:'OPERATIONS',research:'RESEARCH LAB',archive:'KNOWLEDGE VAULT',
@@ -151,7 +211,8 @@ export function floorName(name:string,n=22){const i=name.indexOf(': ');return tr
 const warmShift=(hex:number)=>((hex&0xff)<<16)|(hex&0x00ff00)|((hex>>16)&0xff);
 /** Inverting a navy dark gives a pale peach; the red/blue swap brings it back to a matching pale blue. */
 const lightShift=(hex:number)=>warmShift(0xffffff-hex);
-const furnitureTint=(hex:number,theme:OfficeTheme)=>theme==='cool'||theme==='original'?hex:theme==='light'?lightShift(hex):warmShift(hex);
+const NAVY_FURNITURE:OfficeTheme[]=['cool','original','aurora','fjord'];
+const furnitureTint=(hex:number,theme:OfficeTheme)=>NAVY_FURNITURE.includes(theme)?hex:theme==='light'||theme==='mist'?lightShift(hex):warmShift(hex);
 
 /** Darkens a packed hex color per channel. Plain integer subtraction on packed RGB underflows a channel into its
  *  neighbor (e.g. green going negative borrows from red), which turns a smooth vignette into a glitchy bright patch. */
@@ -464,6 +525,9 @@ function drawRetroStation(g:Graphics,p:Point,col:number,key:string){
 function deskColors(theme:OfficeTheme){
   if(theme==='retro')return {top:0x6e4d2f,front:0x4a2f18,leg:0x2e1c0d,monitor:0xd2c7a6,trim:0x8a7f62};
   if(theme==='classical')return {top:0x5a3a20,front:0x3e2814,leg:0x24150a,monitor:0x2a1e11,trim:0x8c6a3a};
+  if(theme==='aurora')return {top:0x2a4d55,front:0x1b353c,leg:0x10242a,monitor:0x1a3037,trim:0x41686f};
+  if(theme==='fjord')return {top:0x52677f,front:0x3d4f64,leg:0x27333f,monitor:0x344457,trim:0x6c849e};
+  if(theme==='mist')return {top:0xc3d9da,front:0xa9c5c7,leg:0x8dabae,monitor:0xdfebeb,trim:0x93b3b6};
   const wf=(hex:number)=>furnitureTint(hex,theme);
   return {top:wf(0x163a56),front:wf(0x0a1c2a),leg:wf(0x081522),monitor:wf(0x0c2030),trim:wf(0x2a4a64)};
 }
@@ -593,13 +657,14 @@ function buildStation(key:string,pos:Point,furniture:Container,pal:Palette,theme
   furniture.addChild(num);
 }
 
-export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',agentScale=1}:{
+export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',agentScale=1,characterLook='smooth'}:{
   engine:OfficeEngine;selected?:string;follow?:string;fitToken:number;onSelect:(id:string)=>void;theme?:OfficeTheme;agentScale?:number;
+  characterLook?:CharacterLook;
 }){
   const host=useRef<HTMLDivElement>(null);
   const view=useCameraControls();
-  const latest=useRef({selected,follow,onSelect,fitToken,agentScale,rotated:view.rotated});
-  latest.current={selected,follow,onSelect,fitToken,agentScale,rotated:view.rotated};
+  const latest=useRef({selected,follow,onSelect,fitToken,agentScale,characterLook,rotated:view.rotated});
+  latest.current={selected,follow,onSelect,fitToken,agentScale,characterLook,rotated:view.rotated};
   const [error,setError]=useState('');
 
   useEffect(()=>{
@@ -640,7 +705,7 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
       world.addChild(floor,furniture,beams,glows,tracks,people,overlays,exchanges,atmosphere);
       people.sortableChildren=true;
 
-      let drawnRows=0,cacheRes=0;
+      let drawnRows=0,cacheRes=0,labelRes=0;
       /** Viewed from the other corner: the world is mirrored left to right (see camera.tsx). */
       let rot=latest.current.rotated;
       const sx=()=>rot?-1:1;
@@ -714,6 +779,7 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
       // hundreds of shapes every frame; re-render only when the floor grows or zooming needs more detail.
       const cacheStatic=(resolution:number)=>{
         cacheRes=resolution;
+        sharpenText(furniture,resolution);   // station names are baked into the cache: render them at its resolution
         for(const layer of [floor,furniture]){layer.cacheAsTexture(false);layer.cacheAsTexture({resolution,antialias:true});}
       };
 
@@ -851,7 +917,7 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
           let v=deskViews.get(id);
           if(!v){
             const g=new Graphics(),plate=new Text({text:'',style:new TextStyle({fontFamily:'ui-monospace,monospace',fontSize:8,fill:ink.name,letterSpacing:1,fontWeight:'700'})});
-            plate.alpha=.55;people.addChild(g,plate);v={g,plate,sig:''};deskViews.set(id,v);
+            plate.alpha=.55;if(labelRes)plate.resolution=labelRes;people.addChild(g,plate);v={g,plate,sig:''};deskViews.set(id,v);
           }
           const c=engine.characters.get(id);
           const home=!!c&&!c.hidden&&c.phase!=='walking'&&Math.hypot(c.location.x-seat.x,c.location.y-seat.y)<.05;
@@ -870,6 +936,9 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
         const t   =engine.reducedMotion?0:engine.time/1000;
         const dt  =engine.reducedMotion?0:Math.max(0,Math.min(t-prevT,0.1));   // engine time restarts at 0 on reset
         prevT=t;
+
+        let onFloor=0;for(const ch of engine.characters.values())if(!ch.hidden)onFloor++;
+        const smoothIdle=!classic&&!engine.reducedMotion&&onFloor>0&&onFloor<=SMOOTH_IDLE_FIGURES;
 
         // ── Characters Loop ───────────────────────────────────────────
         for(const [id,c] of engine.characters){
@@ -891,6 +960,7 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
             const bubbleText=new Text({text:'',style:new TextStyle(
               {fontFamily:'system-ui',fontSize:9,fill:ink.bubble,wordWrap:true,wordWrapWidth:120,fontWeight:'500'})});
             bubble.addChild(bubbleBg,bubbleText);
+            if(labelRes)for(const tx of [name,status,bubbleText])tx.resolution=labelRes;
             bubble.visible=false;
             root.addChild(ring,body,labels,name,status,bubble);
             root.eventMode='static';root.cursor='pointer';
@@ -910,7 +980,7 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
           // Jumps (entering, seeking a replay, reduced motion) are taken at once.
           const ox=v.rx,oy=v.ry;
           if(classic||v.wasHidden||engine.reducedMotion||!(Math.hypot(p.x-v.rx,p.y-v.ry)<=140)){v.rx=p.x;v.ry=p.y;}
-          else{const k=1-Math.exp(-dt*13);v.rx+=(p.x-v.rx)*k;v.ry+=(p.y-v.ry)*k;}
+          else{const k=1-Math.exp(-dt*9);v.rx+=(p.x-v.rx)*k;v.ry+=(p.y-v.ry)*k;}
           const moved=v.wasHidden?0:Math.hypot(v.rx-ox,v.ry-oy);
           v.wasHidden=false;
           const walking=c.phase==='walking';
@@ -977,12 +1047,12 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
           const seat=desk(id,engine.state);
           const atDesk=!walking&&Math.hypot(c.location.x-seat.x,c.location.y-seat.y)<.05&&!(seat.x===opsSeat.x&&seat.y===opsSeat.y);
           const inMotion=!classic&&(walking||v.stride>.01||Math.abs(c.facing-v.facing)>.01||Math.abs(Number(working)-v.seated)>.01);
-          const bodySig=`${action}|${c.phase}|${c.facing}|${c.carriedObject?1:0}|${Math.round(v.seated*40)}|${atDesk}|${hireSalt()}`;
+          const bodySig=`${action}|${c.phase}|${c.facing}|${c.carriedObject?1:0}|${Math.round(v.seated*40)}|${atDesk}|${hireSalt()}|${latest.current.characterLook}`;
           if(engine.time<v.bodyAt)v.bodyAt=-Infinity;   // the engine was reset
-          if(bodySig!==v.bodySig||(!engine.reducedMotion&&(inMotion||engine.time-v.bodyAt>=BODY_FRAME_MS))){
+          if(bodySig!==v.bodySig||(!engine.reducedMotion&&(inMotion||smoothIdle||engine.time-v.bodyAt>=BODY_FRAME_MS))){
             if(classic)drawClassicCharacter(v.body,a,c,engine.reducedMotion?0:engine.time,false,v.seated,false,atDesk);
             else drawCharacter(v.body,a,c,engine.reducedMotion?0:engine.time,false,v.seated,theme==='retro',atDesk,
-              {gait:v.gait,facing:v.facing,stride:v.stride});
+              {gait:v.gait,facing:v.facing,stride:v.stride,look:latest.current.characterLook});
             v.bodySig=bodySig;v.bodyAt=engine.time;
           }
 
@@ -1260,8 +1330,11 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
           }
         }else goal=undefined;
         if(carrier&&!drag){
-          const p=iso(carrier.location);
-          pan={x:app.screen.width/2-sx()*p.x*zoom,y:app.screen.height/2-p.y*zoom};
+          // Follow the figure as drawn (its smoothed position), and glide there rather than jump.
+          const fv=target?views.get(target):undefined,p=fv&&!fv.wasHidden?{x:fv.rx,y:fv.ry}:iso(carrier.location);
+          const want={x:app.screen.width/2-sx()*p.x*zoom,y:app.screen.height/2-p.y*zoom};
+          const k=engine.reducedMotion?1:1-Math.exp(-Math.min(.1,app.ticker.deltaMS/1000)*8);
+          pan={x:pan.x+(want.x-pan.x)*k,y:pan.y+(want.y-pan.y)*k};
         }
 
         const hv=hovered?views.get(hovered):undefined,ha=hovered?engine.state.agents[hovered]:undefined;
@@ -1275,10 +1348,16 @@ export function Office({engine,selected,follow,fitToken,onSelect,theme='cool',ag
         // Static layers: keep the cached texture about as sharp as the screen shows it (capped to bound memory).
         const wantRes=Math.min(2.5,Math.max(1,Math.ceil(zoom*Math.min(devicePixelRatio,2)*2)/2));
         if(wantRes!==cacheRes&&!drag)cacheStatic(wantRes);
+        // Names, status and speech stay crisp when zoomed in: their text is re-rendered at the zoomed resolution.
+        const textRes=Math.min(4,Math.max(Math.min(devicePixelRatio,2),Math.ceil(zoom*Math.min(devicePixelRatio,2)*2)/2));
+        if(textRes!==labelRes&&!drag){
+          labelRes=textRes;
+          sharpenText(people,textRes);sharpenText(overlays,textRes);
+        }
 
         // Full frame rate only while something moves; calm scenes run at 30 fps and reduced motion at 20.
         const moving=!!drag||engine.interactions.length>0||busyChars.some(ch=>ch.phase==='walking')||occupants.size>0;
-        app.ticker.maxFPS=engine.reducedMotion?20:moving?60:30;
+        app.ticker.maxFPS=engine.reducedMotion?20:moving||smoothIdle?60:30;
         world.position.set(pan.x,pan.y);
       });
     })().catch(e=>setError(String(e)));

@@ -227,3 +227,16 @@ Verification: TypeScript and Vite build, UI packaged, Chrome screenshots of the 
 - [x] Served by `GET /api/insights/runs/{run_id}` and `GET /api/insights/project`, printed by `akshauhini insights`, and shown in the office's Insights panel (key `I`) with the LLM call trace and evaluations.
 - [x] SDK: `init(..., version=)`, `AKSHAUHINI_APP_VERSION`, automatic git commit; `office.llm(...)` traces calls (prompts/responses only when capture is enabled, clipped to 4,000 characters); `office.evaluate(...)` records `eval.recorded`; runs from `init()`/`with Office(app_id=...)` now end with `run.completed`/`run.failed`.
 - [ ] Natural-language questions over Insights with a local model, and alerting when a regression is detected.
+
+## Calm themes, realistic faces and secret redaction
+
+- [x] Three calm colour themes: Aurora (teal night), Fjord (slate blue) and Mist (pale sea glass), with their own office palettes, desk colours and translucent panels. Original and Retro are unchanged.
+- [x] `web/src/Face.ts` draws more realistic characters: 18 hairstyles, beards, glasses, freckles, older faces, natural hair and eye colours matched to skin tone, and expressions for done, error and speaking. The same agent keeps the same face until Re-hire.
+- [x] Light/dark switch: a sun/moon button at the foot of the rail (key `L`) moves each dark theme to a light partner in the same style (Cool and Fjord to Light, Aurora to Mist, the flat dark themes to Cozy) and back to the dark theme you came from.
+- [x] Smoother characters: tapered limbs drawn as one rounded shape (no seams at knees and elbows), rounded hands, idle animation at the full frame rate when up to 16 figures are on the floor, rounder walking corners, a follow camera that glides with the figure, and names, status and station labels re-rendered at the zoomed resolution so they stay sharp.
+- [x] Settings → Character style keeps the earlier looks: Smooth (default), Detailed (realistic faces with the earlier plain limbs) and Original (the first figures, pixel-identical to before). Motion and label improvements apply to all three.
+- [x] Durations display as `150 ms` / `2.35 s` in the agent timeline and work details.
+- [x] `akshauhini/redact.py` removes secrets before they are stored, shown or sent to a model: sensitive field names (`password`, `api_key`, `token`, `authorization`, ...) and known formats in text (provider API keys, GitHub/GitLab/Slack/Stripe/Hugging Face tokens, JWTs, bearer headers, PEM private keys, URL passwords, `NAME=secret` assignments). Applied in the SDK before sending, in the store before writing (HTTP and OTLP), to questions and answers, and to local agent transcripts. `AKSHAUHINI_REDACT=0` turns it off; `AKSHAUHINI_REDACT_KEYS` adds field names.
+- [x] `akshauhini redact [--db PATH]` cleans databases recorded before redaction existed.
+- [x] Local agents: switching agents no longer requests the previous agent's session (a 404 seen only in the browser console); the picked session now belongs to one agent.
+- [ ] Failure-type labels in Insights; a waterfall timeline for a whole run.

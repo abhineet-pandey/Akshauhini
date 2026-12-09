@@ -17,9 +17,9 @@ import {fillViewport} from './layout';
 import {CollapseTeam,TeamRail,useTeamCollapsed} from './teamRail';
 import {usageTitle} from './usage';
 import {Toasts,toastAPI} from './Toasts';
-import {IconOffice,IconSettings,IconChat,IconTerminal,IconFolder,IconPlay,IconPause,IconFit,IconRestart,IconChevronLeft,IconChevronRight,IconCrosshair,IconAgents,IconInsights} from './Icons';
+import {IconOffice,IconSettings,IconChat,IconTerminal,IconFolder,IconPlay,IconPause,IconFit,IconRestart,IconChevronLeft,IconChevronRight,IconCrosshair,IconAgents,IconInsights,IconSun,IconMoon} from './Icons';
 import {InsightsPanel} from './Insights';
-import {Theme,isFlatTheme,loadTheme,saveTheme,applyTheme,loadAgentScale,saveAgentScale,loadFinishMode,saveFinishMode,FinishMode} from './theme';
+import {Theme,isFlatTheme,isLightTheme,toggledTheme,loadTheme,saveTheme,applyTheme,loadAgentScale,saveAgentScale,loadFinishMode,saveFinishMode,FinishMode,CharacterLook,loadCharacterLook,saveCharacterLook} from './theme';
 
 type Mode='demo'|'live'|'replay';
 type Page='apps'|'local';
@@ -75,6 +75,8 @@ function App(){
   useEffect(()=>{applyTheme(theme);},[]);
   const [agentScale,setAgentScaleState]=useState(loadAgentScale);
   const setAgentScale=(s:number)=>{setAgentScaleState(s);saveAgentScale(s);};
+  const [characterLook,setCharacterLookState]=useState<CharacterLook>(loadCharacterLook);
+  const setCharacterLook=(l:CharacterLook)=>{setCharacterLookState(l);saveCharacterLook(l);};
   const [finishMode,setFinishModeState]=useState<FinishMode>(loadFinishMode);
   const setFinishMode=(m:FinishMode)=>{setFinishModeState(m);saveFinishMode(m);};
   engine.finishMode=finishMode;
@@ -210,6 +212,7 @@ function App(){
         case 'Escape':setSelected(undefined);setShowAsk(false);setShowInsights(false);setShowProjects(false);setShowSettings(false);setExpanded(false);setFullOffice(false);break;
         case 'f':case 'F':setFitToken(x=>x+1);break;
         case 't':case 'T':setTechnical(x=>!x);break;
+        case 'l':case 'L':setTheme(toggledTheme(theme));break;
         case ' ':
           e.preventDefault();
           if(mode!=='live'){if(position>=duration)seek(0);setPlaying(x=>!x);}
@@ -218,7 +221,7 @@ function App(){
     };
     window.addEventListener('keydown',h);
     return()=>window.removeEventListener('keydown',h);
-  },[mode,playing,position,duration,page]);
+  },[mode,playing,position,duration,page,theme]);
 
   const seek=(value:number)=>{
     engine.replay(events,value);
@@ -318,6 +321,11 @@ function App(){
         <button title="Technical mode (T key)" aria-label="Technical mode" className={technical&&page==='apps'?'rail-active':''} onClick={()=>{if(page!=='apps'){setPage('apps');setTechnical(true);}else setTechnical(x=>!x);}}>
           <IconTerminal size={20}/>
         </button>
+        <button title={isLightTheme(theme)?'Switch to dark mode (L key)':'Switch to light mode (L key)'}
+          aria-label={isLightTheme(theme)?'Switch to dark mode':'Switch to light mode'} className="rail-theme"
+          onClick={()=>setTheme(toggledTheme(theme))}>
+          {isLightTheme(theme)?<IconMoon size={20}/>:<IconSun size={20}/>}
+        </button>
         <div className="rail-bottom">AK<br/><small>{version?`v${version}`:''}</small></div>
       </aside>
 
@@ -354,8 +362,8 @@ function App(){
           </div>}
         </header>
 
-        {showSettings&&<Settings close={()=>setShowSettings(false)} theme={theme} onThemeChange={setTheme} agentScale={agentScale} onAgentScaleChange={setAgentScale} finishMode={finishMode} onFinishModeChange={setFinishMode}/>}
-        {page==='local'&&<LocalOffice theme={theme} agentScale={agentScale} reducedMotion={reducedMotion} finishMode={finishMode}
+        {showSettings&&<Settings close={()=>setShowSettings(false)} theme={theme} onThemeChange={setTheme} agentScale={agentScale} onAgentScaleChange={setAgentScale} characterLook={characterLook} onCharacterLookChange={setCharacterLook} finishMode={finishMode} onFinishModeChange={setFinishMode}/>}
+        {page==='local'&&<LocalOffice theme={theme} agentScale={agentScale} characterLook={characterLook} reducedMotion={reducedMotion} finishMode={finishMode}
           askOpen={showAsk} onAskClose={()=>setShowAsk(false)} onAsk={()=>setShowAsk(true)}/>}
         {page==='apps'&&<>
 
@@ -443,7 +451,7 @@ function App(){
               ?<Dataflow engine={engine} selected={selected} onSelect={setSelected}/>
               :isFlatTheme(theme)
               ?<FlatOffice engine={engine} selected={selected} follow={follow} fitToken={fitToken} onSelect={setSelected} agentScale={agentScale} variant={theme}/>
-              :<Office engine={engine} selected={selected} follow={follow} fitToken={fitToken} onSelect={setSelected} theme={theme} agentScale={agentScale}/>}
+              :<Office engine={engine} selected={selected} follow={follow} fitToken={fitToken} onSelect={setSelected} theme={theme} agentScale={agentScale} characterLook={characterLook}/>}
 
             {!agents.length&&(
               <div className="empty-office">

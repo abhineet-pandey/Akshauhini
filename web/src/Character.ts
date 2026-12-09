@@ -1,6 +1,8 @@
 import {Graphics} from 'pixi.js';
 import {Agent,CharacterController,isManagerRole} from './engine';
 import {lookSeed,skinTone} from './looks';
+import {dark,drawBackHair,drawHead,faceOf,lite} from './Face';
+import type {CharacterLook} from './theme';
 
 // ── Palettes ──────────────────────────────────────────────────────────────────
 const skins = [
@@ -936,6 +938,9 @@ function drawBookStack(g:Graphics,cx:number,cy:number){
 // ── Figure renderer ───────────────────────────────────────────────────────────
 /** Smoothed motion the office supplies each frame, so walking and turning read as continuous movement. */
 export type Pose={
+  /** Character style: 'smooth' (tapered limbs, realistic faces), 'detailed' (realistic faces, the earlier plain
+   *  limbs) or 'original' (the first figures, before the realistic faces). Defaults to 'smooth'. */
+  look?:CharacterLook;
   /** Walk-cycle phase in radians. The office advances it by distance walked, so feet plant instead of sliding. */
   gait?:number;
   /** Facing from -1 (screen left) to 1 (screen right), eased so a turn is gradual. */
@@ -945,12 +950,6 @@ export type Pose={
 };
 
 type P={x:number;y:number};
-const mix=(a:number,b:number,k:number)=>{
-  const ch=(s:number)=>{const x=(a>>s)&255,y=(b>>s)&255;return Math.round(x+(y-x)*k)<<s;};
-  return ch(16)|ch(8)|ch(0);
-};
-const dark=(c:number,k:number)=>mix(c,0x000000,k);
-const lite=(c:number,k:number)=>mix(c,0xffffff,k);
 const lerp=(a:number,b:number,k:number)=>a+(b-a)*k;
 const lerpP=(a:P,b:P,k:number):P=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k)});
 const ease=(x:number)=>{const c=Math.max(0,Math.min(1,x));return c*c*(3-2*c);};
@@ -959,6 +958,18 @@ function line(g:Graphics,pts:number[],color:number,width:number,alpha=1){
   g.moveTo(pts[0],pts[1]);
   for(let i=2;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);
   g.stroke({color,width,alpha,cap:'round',join:'round'});
+}
+
+/** A limb segment as one smooth tapered capsule: `w1` wide at `a`, `w2` at `b`, with round ends, so knees and
+ *  elbows bend in a continuous curve instead of meeting as two flat strokes. */
+function limbSeg(g:Graphics,a:P,b:P,w1:number,w2:number,color:number){
+  const ang=Math.atan2(b.y-a.y,b.x-a.x),r1=w1/2,r2=w2/2,q=Math.PI/2;
+  g.moveTo(a.x+Math.cos(ang-q)*r1,a.y+Math.sin(ang-q)*r1)
+   .lineTo(b.x+Math.cos(ang-q)*r2,b.y+Math.sin(ang-q)*r2)
+   .arc(b.x,b.y,r2,ang-q,ang+q)
+   .lineTo(a.x+Math.cos(ang+q)*r1,a.y+Math.sin(ang+q)*r1)
+   .arc(a.x,a.y,r1,ang+q,ang+q*3)
+   .closePath().fill(color);
 }
 
 /** Two-bone IK: where the knee or elbow sits between `root` and `end` for bones `l1`,`l2`, bent toward `pref`. */
@@ -983,10 +994,12 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
   const seed=lookSeed(a.id);
   const skin=skinTone(a.id,skins),skinD=dark(skin,.16);
   const shirt=shirts[seed%shirts.length];
-  const hair=hairColors[seed%hairColors.length];
-  const iris=irisColors[(seed>>3)%irisColors.length];
   const accent=[0x38bdf8,0x2dd4bf,0xa78bfa,0xf59e0b,0xfb7185,0x22d3ee][seed%6];
   const isMgr=isManagerRole(a.role);
+  const look=pose.look??'smooth',smoothLimbs=look==='smooth',newFace=look!=='original';
+  const face=faceOf(seed,skin,retro?0xb8862b:accent,isMgr,retro);
+  // The original figures' hair and eyes (Character style "Original").
+  const hair=hairColors[seed%hairColors.length],iris=irisColors[(seed>>3)%irisColors.length],hs=seed%8;
   const action=c.current?.behavior??a.status;
   const walk=c.phase==='walking';
   const t=time/1000,ph=(seed%11)*.47;
@@ -1018,7 +1031,7 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
   const shY=hipY-22+slump-breathe*.45;
   const tx=sway,sx=sway+lean;
   const nod=typing?1.1:holding&&!walk?1.6:isError&&!walk?1.8:thinking?-.6:0;
-  const headX=sx+f*.7,headY=shY-11.5+nod*.5;
+  const headX=sx+f*.7,headY=shY-(newFace?12.3:11.5)+nod*.5;
   const gl=Math.sin(t*.29+ph*3);
   const glance=!walk&&!typing&&!speaking?(gl>.8?1:gl<-.8?-1:0):0;
   const lapY=hipY+3;
@@ -1051,12 +1064,14 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
   }
 
   // ── Long hair falls behind the shoulders ──
-  const hs=seed%8;
-  if(hs===2)g.roundRect(headX-9.2,headY-3,18.4,12.5,4).fill(dark(hair,.12));
-  if(hs===5)g.roundRect(headX-9.4,headY-4,18.8,19,6).fill(dark(hair,.12));
-  if(hs===3){
-    const r=retro?6:5.2;
-    for(let i=0;i<9;i++){const an=Math.PI*(.95+i*.1375);g.circle(headX+Math.cos(an)*8.6,headY-2+Math.sin(an)*8.4,r).fill(dark(hair,.06));}
+  if(newFace)drawBackHair(g,face,headX,headY,f);
+  else{
+    if(hs===2)g.roundRect(headX-9.2,headY-3,18.4,12.5,4).fill(dark(hair,.12));
+    if(hs===5)g.roundRect(headX-9.4,headY-4,18.8,19,6).fill(dark(hair,.12));
+    if(hs===3){
+      const r=retro?6:5.2;
+      for(let i=0;i<9;i++){const an=Math.PI*(.95+i*.1375);g.circle(headX+Math.cos(an)*8.6,headY-2+Math.sin(an)*8.4,r).fill(dark(hair,.06));}
+    }
   }
 
   // ── Legs: two-bone IK toward planted / swinging feet, blended into a seated pose ──
@@ -1069,8 +1084,8 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
     const knee=lerpP(standKnee,{x:s*4.4+f*3,y:hipY+5.5},sat);
     const ankle=lerpP(standAnkle,{x:s*4.6+f*3.4,y:-2.2},sat);
     const col=s===far?dark(pants,.2):pants;
-    line(g,[hip.x,hip.y,knee.x,knee.y],col,7.2);
-    line(g,[knee.x,knee.y,ankle.x,ankle.y],col,6.2);
+    if(smoothLimbs){limbSeg(g,hip,knee,7.8,6.4,col);limbSeg(g,knee,ankle,6.3,4.9,col);}
+    else{line(g,[hip.x,hip.y,knee.x,knee.y],col,7.2);line(g,[knee.x,knee.y,ankle.x,ankle.y],col,6.2);}
     if(retro)g.poly([ankle.x-3,ankle.y-5,ankle.x+3,ankle.y-5,ankle.x+4.4,ankle.y+.9,ankle.x-4.4,ankle.y+.9]).fill(col);
     const sc=s===far?dark(shoe,.22):shoe,fx=ankle.x+f*1.6;
     g.ellipse(fx,ankle.y+1.7,4.4,2.3).fill(sc);
@@ -1099,10 +1114,16 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
   const drawArm=(s:number)=>{
     const sh=shoulder(s),hd=target(s),el=joint(sh,hd,11.5,11,{x:s,y:.35});
     const dk=s===far?.2:0;
-    line(g,[sh.x,sh.y,el.x,el.y],dark(top,dk),5);
-    line(g,[el.x,el.y,hd.x,hd.y],dark(forearm,dk),4.3);
-    if(forearm!==skin){const k=.86;g.circle(el.x+(hd.x-el.x)*k,el.y+(hd.y-el.y)*k,2.3).fill(dark(top,dk+.12));}
-    g.circle(hd.x,hd.y,2.35).fill(dark(skin,dk*.8));
+    if(smoothLimbs){limbSeg(g,sh,el,5.6,4.5,dark(top,dk));limbSeg(g,el,hd,4.4,3.3,dark(forearm,dk));}
+    else{line(g,[sh.x,sh.y,el.x,el.y],dark(top,dk),5);line(g,[el.x,el.y,hd.x,hd.y],dark(forearm,dk),4.3);}
+    if(forearm!==skin){const k=.86;g.circle(el.x+(hd.x-el.x)*k,el.y+(hd.y-el.y)*k,smoothLimbs?2.1:2.3).fill(dark(top,dk+.12));}
+    hand(hd,dark(skin,dk*.8));
+  };
+  // A hand: a soft rounded mitten turned along the forearm, with a little light on the back.
+  const hand=(h:P,col:number)=>{
+    if(!smoothLimbs){g.circle(h.x,h.y,2.35).fill(col);return;}
+    g.ellipse(h.x,h.y+.2,2.55,2.35).fill(col);
+    g.ellipse(h.x-.5,h.y-.5,1.1,.8).fill({color:0xffffff,alpha:.13});
   };
   // Hands that rest in front of the body are drawn over the torso; hanging arms go behind it on the far side.
   const armsInFront=typing||thinking||holding||(isWaiting&&!walk);
@@ -1195,87 +1216,91 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
     line(g,[nx-1.6,shY+1,nx-2,shY+8],0xf1f5f9,.7,.85);
     line(g,[nx+1.6,shY+1,nx+2,shY+7.4],0xf1f5f9,.7,.85);
   }
-  g.roundRect(headX-2.5,headY+5,5,shY-headY-3.5,2).fill(skinD);
-  const shortHair=hs!==2&&hs!==3&&hs!==5;
-  const ears=()=>{for(const s of [-1,1])if(s===near||Math.abs(f)<.35){
-    g.ellipse(headX+s*7.2,headY+1.2,1.9,2.7).fill(skin);
-    g.ellipse(headX+s*7.3,headY+1.3,.9,1.5).fill({color:skinD,alpha:.8});
-  }};
-  if(!shortHair)ears();
-  g.ellipse(headX,headY,7.8,9.2).fill(skinD);
-  g.ellipse(headX-f*.9,headY-.3,7.1,8.7).fill(skin);
-
-  // Hair mass, then the face is cut back out of it, which gives a natural curved hairline and, as the head
-  // turns, shows more hair on the back of the head.
-  if(hs===3)g.ellipse(headX,headY-4.5,retro?11.5:10.5,retro?9:8).fill(hair);
-  else if(hs===7)g.ellipse(headX-f*.6,headY-2.6,8.1,7.8).fill({color:hair,alpha:.65});
-  else g.ellipse(headX-f*.6,headY-2.4,8.5,8.2).fill(hair);
-  const faceX=headX+f*1.3;
-  g.ellipse(faceX,headY+2.3,6.5-Math.abs(f)*.4,7.2).fill(skin);
-  g.ellipse(faceX+f*1.8,headY+3,3.8,5.6).fill({color:0xffffff,alpha:.035});
-  if(shortHair)ears();
-
-  if(hs===0)g.poly([headX-7.6,headY-3.4,headX-4,headY-8.8,headX+3,headY-9.6,headX+8,headY-5.5,headX+6.8,headY-3.6,headX+1.5,headY-5.8,headX-3.8,headY-5.2]).fill(hair);
-  else if(hs===1)for(let i=-3;i<=3;i++){const x=headX+i*2.3;g.poly([x-1.6,headY-8.4+Math.abs(i)*.6,x+.4,headY-11.4+Math.abs(i)*.7,x+1.6,headY-8.4+Math.abs(i)*.6]).fill(hair);}
-  else if(hs===2){
-    g.poly([headX-7.8,headY-2,headX-7,headY-8,headX+7,headY-8,headX+7.8,headY-2,headX+5,headY-3.8,headX-5,headY-3.8]).fill(hair);
-    g.roundRect(headX-9.2,headY-4,3,11,1.5).fill(hair);g.roundRect(headX+6.2,headY-4,3,11,1.5).fill(hair);
-  }else if(hs===4){
-    g.circle(headX-f*1.2,headY-10.8,3.7).fill(hair);
-    g.roundRect(headX-f*1.2-2,headY-8.2,4,1.4,.7).fill(retro?0xb8862b:accent);
-  }else if(hs===5){
-    g.poly([headX-.6,headY-8.6,headX-8.6,headY-4,headX-9,headY+10,headX-6.4,headY+9,headX-5.8,headY-2.8]).fill(hair);
-    g.poly([headX+.6,headY-8.6,headX+8.6,headY-4,headX+9,headY+10,headX+6.4,headY+9,headX+5.8,headY-2.8]).fill(hair);
-  }else if(hs===6){
-    g.poly([headX-6,headY-6,headX-4,headY-11.8,headX+4,headY-12.8,headX+7.5,headY-8.5,headX+6,headY-5.5]).fill(hair);
-    if(retro)line(g,[headX-7.4,headY-3,headX-8.6,headY+3],hair,2.2);
-  }
-  if(isMgr&&seed%2===0){g.ellipse(headX-7.4,headY-.5,1.4,2.8).fill(0x9ca3af);g.ellipse(headX+7.4,headY-.5,1.4,2.8).fill(0x9ca3af);}
-  if(hs!==7)g.ellipse(headX-f*1.5-2,headY-8,3.2,1.3).fill({color:lite(hair,.3),alpha:.5});
-
-  // ── Face: features shift toward the facing side for a three-quarter view ──
-  const fx=headX+f*2.2,ey=headY+.4,my=headY+6.4,mx=fx+f*.2;
-  const beard=retro?seed%6===2:seed%9===4;
-  if(beard){
-    g.moveTo(headX-7.1,headY+1).quadraticCurveTo(headX-6.7,headY+9.6,headX,headY+9.8)
-     .quadraticCurveTo(headX+6.7,headY+9.6,headX+7.1,headY+1).lineTo(headX+5.6,headY+3.6)
-     .quadraticCurveTo(fx,headY+5.2,headX-5.6,headY+3.6).closePath().fill({color:hair,alpha:.92});
-  }
-  const eyeX:number[]=[];
-  for(const s of [-1,1]){
-    const squash=1-(s===far?.28:0)*Math.abs(f);
-    const ex=fx+s*2.9*squash;eyeX.push(ex);
-    if(blink){line(g,[ex-1.4,ey,ex+1.4,ey],dark(skin,.55),.8);continue;}
-    g.ellipse(ex,ey,1.55*squash,1.1).fill(0xf5f5f4);
-    const gx=ex+f*.35+glance*.45,gy=ey+(typing?.35:thinking?-.4:0);
-    g.circle(gx,gy,.92).fill(iris);
-    g.circle(gx,gy,.48).fill(0x0b0f14);
-    g.circle(gx-.35,gy-.35,.28).fill(0xffffff);
-    g.moveTo(ex-1.7*squash,ey-.5).quadraticCurveTo(ex,ey-1.6,ex+1.7*squash,ey-.5).stroke({color:dark(hair,.25),width:.75});
-  }
-  const by=headY-2.6-(thinking?.5:0);
-  for(const s of [-1,1]){
-    const squash=1-(s===far?.28:0)*Math.abs(f);
-    const inner=isError?-.9:0,outer=thinking&&s===1?-.8:0;
-    line(g,[fx+s*1.1,by+inner,fx+s*4.2*squash,by+outer+.3],dark(hair,.05),1.05);
-  }
-  g.moveTo(fx+f*.5,headY+1.6).quadraticCurveTo(fx+f*1.6,headY+3.8,fx+f*.4,headY+4.4).stroke({color:dark(skin,.3),width:.8,alpha:.8});
-  g.ellipse(fx+f*.3,headY+4.5,1.5,.6).fill({color:dark(skin,.35),alpha:.35});
-  for(const s of [-1,1])g.ellipse(fx+s*3.9,headY+3.6,1.6,.9).fill({color:0xe11d48,alpha:.08});
-  if(retro&&seed%5===1)g.roundRect(mx-2.6,my-2,5.2,1.6,.8).fill(hair);
-  const lip=dark(skin,.5);
-  if(isDone)g.moveTo(mx-2.2,my-.3).quadraticCurveTo(mx,my+1.9,mx+2.2,my-.3).stroke({color:lip,width:.95});
-  else if(isError)g.moveTo(mx-2,my+.9).quadraticCurveTo(mx,my-.6,mx+2,my+.9).stroke({color:lip,width:.9});
-  else if(speaking)g.ellipse(mx,my+.2,1.4,.5+Math.abs(Math.sin(t*9+ph))*.9).fill(0x5b1d1d);
-  else g.moveTo(mx-1.8,my).quadraticCurveTo(mx,my+.6,mx+1.8,my).stroke({color:lip,width:.8});
-
-  if(retro&&(seed%2===0||isMgr)){
-    for(const ex of eyeX)g.roundRect(ex-2.6,ey-2.1,5.2,4.4,1.2).stroke({color:0x3a2a14,width:.9});
-    line(g,[eyeX[0]+2.6,ey-.6,eyeX[1]-2.6,ey-.6],0x3a2a14,.8);
-  }else if(!retro&&(seed%3===0||isMgr)){
-    for(const ex of eyeX)g.circle(ex,ey,2.3).stroke({color:0x1b1f27,width:.75});
-    line(g,[eyeX[0]+2.3,ey-.3,eyeX[1]-2.3,ey-.3],0x1b1f27,.7);
-    line(g,[headX+near*7,headY+.5,eyeX[near<0?0:1]+near*2.3,ey],0x1b1f27,.7);
+  if(!newFace){
+    // ── Original head (Character style "Original"): drawn as before the realistic faces ──
+    g.roundRect(headX-2.5,headY+5,5,shY-headY-3.5,2).fill(skinD);
+    const shortHair=hs!==2&&hs!==3&&hs!==5;
+    const ears=()=>{for(const s of [-1,1])if(s===near||Math.abs(f)<.35){
+      g.ellipse(headX+s*7.2,headY+1.2,1.9,2.7).fill(skin);
+      g.ellipse(headX+s*7.3,headY+1.3,.9,1.5).fill({color:skinD,alpha:.8});
+    }};
+    if(!shortHair)ears();
+    g.ellipse(headX,headY,7.8,9.2).fill(skinD);
+    g.ellipse(headX-f*.9,headY-.3,7.1,8.7).fill(skin);
+    // Hair mass, then the face is cut back out of it, which gives a natural curved hairline and, as the head
+    // turns, shows more hair on the back of the head.
+    if(hs===3)g.ellipse(headX,headY-4.5,retro?11.5:10.5,retro?9:8).fill(hair);
+    else if(hs===7)g.ellipse(headX-f*.6,headY-2.6,8.1,7.8).fill({color:hair,alpha:.65});
+    else g.ellipse(headX-f*.6,headY-2.4,8.5,8.2).fill(hair);
+    const faceX=headX+f*1.3;
+    g.ellipse(faceX,headY+2.3,6.5-Math.abs(f)*.4,7.2).fill(skin);
+    g.ellipse(faceX+f*1.8,headY+3,3.8,5.6).fill({color:0xffffff,alpha:.035});
+    if(shortHair)ears();
+    if(hs===0)g.poly([headX-7.6,headY-3.4,headX-4,headY-8.8,headX+3,headY-9.6,headX+8,headY-5.5,headX+6.8,headY-3.6,headX+1.5,headY-5.8,headX-3.8,headY-5.2]).fill(hair);
+    else if(hs===1)for(let i=-3;i<=3;i++){const x=headX+i*2.3;g.poly([x-1.6,headY-8.4+Math.abs(i)*.6,x+.4,headY-11.4+Math.abs(i)*.7,x+1.6,headY-8.4+Math.abs(i)*.6]).fill(hair);}
+    else if(hs===2){
+      g.poly([headX-7.8,headY-2,headX-7,headY-8,headX+7,headY-8,headX+7.8,headY-2,headX+5,headY-3.8,headX-5,headY-3.8]).fill(hair);
+      g.roundRect(headX-9.2,headY-4,3,11,1.5).fill(hair);g.roundRect(headX+6.2,headY-4,3,11,1.5).fill(hair);
+    }else if(hs===4){
+      g.circle(headX-f*1.2,headY-10.8,3.7).fill(hair);
+      g.roundRect(headX-f*1.2-2,headY-8.2,4,1.4,.7).fill(retro?0xb8862b:accent);
+    }else if(hs===5){
+      g.poly([headX-.6,headY-8.6,headX-8.6,headY-4,headX-9,headY+10,headX-6.4,headY+9,headX-5.8,headY-2.8]).fill(hair);
+      g.poly([headX+.6,headY-8.6,headX+8.6,headY-4,headX+9,headY+10,headX+6.4,headY+9,headX+5.8,headY-2.8]).fill(hair);
+    }else if(hs===6){
+      g.poly([headX-6,headY-6,headX-4,headY-11.8,headX+4,headY-12.8,headX+7.5,headY-8.5,headX+6,headY-5.5]).fill(hair);
+      if(retro)line(g,[headX-7.4,headY-3,headX-8.6,headY+3],hair,2.2);
+    }
+    if(isMgr&&seed%2===0){g.ellipse(headX-7.4,headY-.5,1.4,2.8).fill(0x9ca3af);g.ellipse(headX+7.4,headY-.5,1.4,2.8).fill(0x9ca3af);}
+    if(hs!==7)g.ellipse(headX-f*1.5-2,headY-8,3.2,1.3).fill({color:lite(hair,.3),alpha:.5});
+    // Face: features shift toward the facing side for a three-quarter view.
+    const fx=headX+f*2.2,ey=headY+.4,my=headY+6.4,mx=fx+f*.2;
+    const beard=retro?seed%6===2:seed%9===4;
+    if(beard){
+      g.moveTo(headX-7.1,headY+1).quadraticCurveTo(headX-6.7,headY+9.6,headX,headY+9.8)
+       .quadraticCurveTo(headX+6.7,headY+9.6,headX+7.1,headY+1).lineTo(headX+5.6,headY+3.6)
+       .quadraticCurveTo(fx,headY+5.2,headX-5.6,headY+3.6).closePath().fill({color:hair,alpha:.92});
+    }
+    const eyeX:number[]=[];
+    for(const s of [-1,1]){
+      const squash=1-(s===far?.28:0)*Math.abs(f);
+      const ex=fx+s*2.9*squash;eyeX.push(ex);
+      if(blink){line(g,[ex-1.4,ey,ex+1.4,ey],dark(skin,.55),.8);continue;}
+      g.ellipse(ex,ey,1.55*squash,1.1).fill(0xf5f5f4);
+      const gx=ex+f*.35+glance*.45,gy=ey+(typing?.35:thinking?-.4:0);
+      g.circle(gx,gy,.92).fill(iris);
+      g.circle(gx,gy,.48).fill(0x0b0f14);
+      g.circle(gx-.35,gy-.35,.28).fill(0xffffff);
+      g.moveTo(ex-1.7*squash,ey-.5).quadraticCurveTo(ex,ey-1.6,ex+1.7*squash,ey-.5).stroke({color:dark(hair,.25),width:.75});
+    }
+    const by=headY-2.6-(thinking?.5:0);
+    for(const s of [-1,1]){
+      const squash=1-(s===far?.28:0)*Math.abs(f);
+      const inner=isError?-.9:0,outer=thinking&&s===1?-.8:0;
+      line(g,[fx+s*1.1,by+inner,fx+s*4.2*squash,by+outer+.3],dark(hair,.05),1.05);
+    }
+    g.moveTo(fx+f*.5,headY+1.6).quadraticCurveTo(fx+f*1.6,headY+3.8,fx+f*.4,headY+4.4).stroke({color:dark(skin,.3),width:.8,alpha:.8});
+    g.ellipse(fx+f*.3,headY+4.5,1.5,.6).fill({color:dark(skin,.35),alpha:.35});
+    for(const s of [-1,1])g.ellipse(fx+s*3.9,headY+3.6,1.6,.9).fill({color:0xe11d48,alpha:.08});
+    if(retro&&seed%5===1)g.roundRect(mx-2.6,my-2,5.2,1.6,.8).fill(hair);
+    const lip=dark(skin,.5);
+    if(isDone)g.moveTo(mx-2.2,my-.3).quadraticCurveTo(mx,my+1.9,mx+2.2,my-.3).stroke({color:lip,width:.95});
+    else if(isError)g.moveTo(mx-2,my+.9).quadraticCurveTo(mx,my-.6,mx+2,my+.9).stroke({color:lip,width:.9});
+    else if(speaking)g.ellipse(mx,my+.2,1.4,.5+Math.abs(Math.sin(t*9+ph))*.9).fill(0x5b1d1d);
+    else g.moveTo(mx-1.8,my).quadraticCurveTo(mx,my+.6,mx+1.8,my).stroke({color:lip,width:.8});
+    if(retro&&(seed%2===0||isMgr)){
+      for(const ex of eyeX)g.roundRect(ex-2.6,ey-2.1,5.2,4.4,1.2).stroke({color:0x3a2a14,width:.9});
+      line(g,[eyeX[0]+2.6,ey-.6,eyeX[1]-2.6,ey-.6],0x3a2a14,.8);
+    }else if(!retro&&(seed%3===0||isMgr)){
+      for(const ex of eyeX)g.circle(ex,ey,2.3).stroke({color:0x1b1f27,width:.75});
+      line(g,[eyeX[0]+2.3,ey-.3,eyeX[1]-2.3,ey-.3],0x1b1f27,.7);
+      line(g,[headX+near*7,headY+.5,eyeX[near<0?0:1]+near*2.3,ey],0x1b1f27,.7);
+    }
+  }else{
+  g.roundRect(headX-3.1,headY+5,6.2,shY-headY-3.2,2.4).fill(skinD);
+  // The chin's shadow on the neck separates the jaw from it.
+  g.ellipse(headX+f*.8,headY+9.6,3,1.6).fill({color:dark(skin,.5),alpha:.4});
+  drawHead(g,face,headX,headY,f,{t,phase:ph,blink,glance,typing,thinking,error:isError,done:isDone,speaking},retro);
   }
 
   // ── Props ──
@@ -1284,7 +1309,7 @@ export function drawCharacter(g:Graphics,a:Agent,c:CharacterController,time:numb
     g.save().translateTransform(sx*.5,lapY+6.5).scaleTransform(.78,.78);
     if(retro)drawRetroTerminal(g,0,t);else drawLaptop(g,0,seed,t,kind);
     g.restore();
-    for(const s of [-1,1]){const h=target(s);g.circle(h.x,h.y,2.35).fill(skin);}
+    for(const s of [-1,1])hand(target(s),skin);
   }
   if(holding){
     const px=sx+f*1.8,py=shY+9;

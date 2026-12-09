@@ -62,7 +62,10 @@ export function LocalAgents({initial}:{initial?:{agent:string;session:string}}={
   const [error,setError]=useState('');
   const [agentId,setAgentId]=useState<string|undefined>(initial?.agent);
   const [sessions,setSessions]=useState<Summary[]>([]);
-  const [sessionId,setSessionId]=useState<string>();
+  // The picked session remembers its agent: after switching agents it no longer applies, even for the one render
+  // before the new agent's sessions load, so no request ever pairs one agent with another agent's session.
+  const [picked,setPicked]=useState<{agent:string;id:string}>();
+  const sessionId=picked&&picked.agent===agentId?picked.id:undefined;
   const [detail,setDetail]=useState<Detail>();
   const [tab,setTab]=useState<DetailTab>('overview');
   const [filter,setFilter]=useState('');
@@ -80,11 +83,11 @@ export function LocalAgents({initial}:{initial?:{agent:string;session:string}}={
   useEffect(()=>{
     if(!agentId)return;
     let live=true;setSessions([]);setDetail(undefined);
-    setSessionId(initial?.agent===agentId?initial.session:undefined);
+    setPicked(initial?.agent===agentId&&initial.session?{agent:agentId,id:initial.session}:undefined);
     const agent=agents.find(a=>a.id===agentId);
     if(agent&&!agent.readable)return;
     const load=()=>get<Summary[]>(`/api/local-agents/${encodeURIComponent(agentId)}/sessions?limit=100`)
-      .then(s=>{if(!live)return;setSessions(s);setSessionId(cur=>cur??s[0]?.id);}).catch(e=>live&&setError(String(e).replace(/^Error: /,'')));
+      .then(s=>{if(!live)return;setSessions(s);setPicked(cur=>cur?.agent===agentId?cur:s[0]?{agent:agentId,id:s[0].id}:undefined);}).catch(e=>live&&setError(String(e).replace(/^Error: /,'')));
     load();const t=setInterval(load,5000);
     return()=>{live=false;clearInterval(t);};
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,7 +160,7 @@ export function LocalAgents({initial}:{initial?:{agent:string;session:string}}={
             onChange={e=>setFilter(e.target.value)} aria-label="Filter sessions"/>}
           <div className="la-session-list">
             {shown.map(s=>(
-              <button key={s.id} className={`run-row ${s.id===sessionId?'current':''}`} onClick={()=>{setSessionId(s.id);setTab('overview');}}>
+              <button key={s.id} className={`run-row ${s.id===sessionId?'current':''}`} onClick={()=>{if(agentId)setPicked({agent:agentId,id:s.id});setTab('overview');}}>
                 <span className={`activity-dot ${s.active?'live':'quiet'}`}/>
                 <span className="run-meta">
                   <code className="la-title">{s.title??s.id}</code>

@@ -121,6 +121,9 @@ def main(argv=None):
     delete = sub.add_parser("delete-run", description="Permanently delete one run's events and questions from an office database")
     delete.add_argument("run_id")
     delete.add_argument("--db", default=None, help="SQLite file (default: AKSHAUHINI_DB or ~/.akshauhini/akshauhini.sqlite)")
+    scrub = sub.add_parser("redact", description="Remove API keys, tokens and passwords from runs already stored in an office database. "
+                           "New events are redacted automatically; this cleans data recorded before that.")
+    scrub.add_argument("--db", default=None, help="SQLite file (default: AKSHAUHINI_DB or ~/.akshauhini/akshauhini.sqlite)")
     run = sub.add_parser("run", help="Run a command with the office attached (AKSHAUHINI_ENDPOINT/RUN_ID are set for it)")
     run.add_argument("--no-open", action="store_true")
     run.add_argument("command", nargs=argparse.REMAINDER)
@@ -262,6 +265,15 @@ def main(argv=None):
         if not removed:
             parser.error(f"No run {args.run_id!r} in that database")
         print(f"Deleted run {args.run_id} ({removed} events).")
+        return 0
+    if args.action == "redact":
+        from .store import EventStore
+        store = EventStore(args.db or default_db())
+        try:
+            events, questions = store.redact_existing()
+        finally:
+            store.close()
+        print(f"Redacted secrets in {events} events and {questions} questions." if events or questions else "No secrets found.")
         return 0
     if args.action == "insights":
         return show_insights(args)

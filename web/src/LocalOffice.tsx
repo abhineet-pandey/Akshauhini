@@ -3,7 +3,7 @@ import {Office} from './Office';
 import {FlatOffice} from './FlatOffice';
 import {Dataflow} from './Dataflow';
 import {AOEvent,DOOR,OfficeEngine,desk} from './engine';
-import {Theme,isFlatTheme,FinishMode} from './theme';
+import {Theme,isFlatTheme,FinishMode,CharacterLook} from './theme';
 import {ProgressDetails} from './AgentQuestions';
 import {Answer,AskLocal,AskRequest,Detail,DetailTab,LlmUsage,LocalAgent,LocalAgents,SessionDetail,get} from './LocalAgents';
 import {IconChat,IconChevronLeft,IconChevronRight,IconCrosshair,IconFit,IconFolder} from './Icons';
@@ -29,8 +29,8 @@ async function waitUntil(ready:()=>boolean,timeout:number){const t0=Date.now();w
 const qaCreated=():AOEvent=>({event_id:'local-qa-desk:created',run_id:'local',seq:0,type:'agent.created',agent_id:QA,
   timestamp:new Date().toISOString(),data:{name:'Local LLM',role:'Q&A coordinator',department:'Q&A desk'}});
 
-export function LocalOffice({theme,agentScale,reducedMotion,finishMode,askOpen,onAskClose,onAsk}:{
-  theme:Theme;agentScale:number;reducedMotion:boolean;finishMode:FinishMode;askOpen:boolean;onAskClose:()=>void;onAsk:()=>void;
+export function LocalOffice({theme,agentScale,characterLook,reducedMotion,finishMode,askOpen,onAskClose,onAsk}:{
+  theme:Theme;agentScale:number;characterLook:CharacterLook;reducedMotion:boolean;finishMode:FinishMode;askOpen:boolean;onAskClose:()=>void;onAsk:()=>void;
 }){
   const engine=useMemo(()=>new OfficeEngine(),[]);
   // Quiet sessions always rest in the lobby here (they come back to their desk when the transcript grows), whatever
@@ -225,7 +225,7 @@ export function LocalOffice({theme,agentScale,reducedMotion,finishMode,askOpen,o
               ?<Dataflow engine={engine} selected={selected} onSelect={setSelected}/>
               :isFlatTheme(theme)
               ?<FlatOffice engine={engine} selected={selected} follow={follow} fitToken={fitToken} onSelect={setSelected} agentScale={agentScale} variant={theme}/>
-              :<Office engine={engine} selected={selected} follow={follow} fitToken={fitToken} onSelect={setSelected} theme={theme} agentScale={agentScale}/>}
+              :<Office engine={engine} selected={selected} follow={follow} fitToken={fitToken} onSelect={setSelected} theme={theme} agentScale={agentScale} characterLook={characterLook}/>}
 
             {loaded&&!agents.length&&(
               <div className="empty-office">

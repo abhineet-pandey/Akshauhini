@@ -1,12 +1,18 @@
 # Akshauhini
 
+**See every agent. Understand every failure.**
+
+[![PyPI](https://img.shields.io/pypi/v/akshauhini)](https://pypi.org/project/akshauhini/)
+[![Python](https://img.shields.io/pypi/pyversions/akshauhini)](https://pypi.org/project/akshauhini/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/abhineet-pandey/Akshauhini/blob/main/LICENSE)
+
+![Akshauhini: a live office for AI agents, routed questions, and Insights comparing two versions](https://raw.githubusercontent.com/abhineet-pandey/Akshauhini/main/docs/demo.webp)
+
 Akshauhini is a live visual monitoring tool for multi-agent applications. It renders your agents as characters in an animated office, where each movement reflects a real telemetry event: agents walk to tool stations, carry tasks, wait on dependencies, hand off work and react to errors.
 
 Behind the animation, **Insights** answers the questions you actually debug with: why an agent is stuck, which agent is responsible for most of the latency, whether two agents keep calling each other, why a workflow failed, which agent consumed the most tokens, and whether the latest version performs worse than the previous one. Each answer comes with the events it is based on, backed by built-in LLM tracing and LLM evaluation.
 
 It also provides a read-only view of the coding agents already installed on your machine (Claude Code, Codex CLI and Gemini CLI), built from the transcripts they save locally, with optional questions answered by a local offline LLM.
-
-![Akshauhini office view](https://raw.githubusercontent.com/abhineet-pandey/Akshauhini/main/docs/office-preview.png)
 
 ## Contents
 
@@ -39,6 +45,7 @@ It also provides a read-only view of the coding agents already installed on your
 - **LLM evaluation.** Record quality checks (`office.evaluate`) and compare pass rates and scores between versions of your app.
 - **Local agent transparency.** Review what Claude Code, Codex CLI and Gemini CLI did on this machine: timelines, files read and written, shell commands and external targets.
 - **Offline analysis.** Ask questions about recorded activity using a local model served by Ollama.
+- **Secret redaction.** API keys, tokens, passwords, private keys and credentials in URLs are removed before anything is stored, shown or sent to a model. Redaction is on by default.
 - **Local by default.** The server binds to `127.0.0.1` and stores data in SQLite.
 
 The backend is built with FastAPI and SQLite and uses the Akshauhini Event Protocol (AOEP). The frontend is built with React and PixiJS.
@@ -128,6 +135,8 @@ akshauhini run python your_app.py
 4. Click an agent to open the inspector, which shows its task queue, model, token usage, errors and operation durations.
 5. Click a task card to follow the agent carrying it.
 6. Drag to pan and scroll to zoom.
+7. Switch between light and dark with the sun/moon button at the bottom of the left bar, or press **L**. Each dark theme has a light partner, and switching back returns to the dark theme you came from. All themes are under **Settings**.
+8. Choose how the characters look under **Settings → Character style**: **Smooth** (default), **Detailed** (realistic faces with the earlier limbs) or **Original** (the first figures).
 
 ### 4. Review local agents
 
@@ -214,6 +223,7 @@ Global options must be placed before the command, for example `akshauhini --port
 | [`insights`](#insights-1) | Answer operational questions about a run or project |
 | [`agents`](#agents) | List local agents and their recent sessions |
 | [`delete-run`](#delete-run) | Permanently delete a stored run |
+| [`redact`](#redact) | Remove secrets from runs recorded before redaction existed |
 | [`scan`](#scan) | Mirror activity reported by a local tool into the office |
 
 #### start
@@ -304,6 +314,18 @@ Permanently deletes all events and questions recorded for `RUN_ID`. Stop any off
 | Option | Description |
 | --- | --- |
 | `--db PATH` | SQLite database to modify (default: `AKSHAUHINI_DB`, or `~/.akshauhini/akshauhini.sqlite`) |
+
+#### redact
+
+```
+akshauhini redact [--db PATH]
+```
+
+Removes secrets from events and questions already stored in a database. New events are redacted automatically (see [Secret redaction](#secret-redaction)); use this once on a database recorded with an earlier version. Event ids and order are kept, so replays are unaffected. Stop any office that uses the database first.
+
+| Option | Description |
+| --- | --- |
+| `--db PATH` | SQLite database to clean (default: `AKSHAUHINI_DB`, or `~/.akshauhini/akshauhini.sqlite`) |
 
 #### scan
 
@@ -499,6 +521,8 @@ You can ask a question about a single session, a single agent or all agents (pre
 | `AKSHAUHINI_PORT` or `--port` | Collector port. Unset: `8765`, or a free port when another program holds it. The running office's port is recorded in `~/.akshauhini/office.json`, so apps and commands find it |
 | `AKSHAUHINI_OLLAMA_MODEL` | Ollama model used for questions and summaries |
 | `AKSHAUHINI_OLLAMA_URL` | Ollama server URL (default `http://127.0.0.1:11434`) |
+| `AKSHAUHINI_REDACT=0` | Turn off secret redaction (on by default) |
+| `AKSHAUHINI_REDACT_KEYS` | Extra field names to treat as secret, comma-separated, e.g. `customer_ssn,internal_code` |
 | `serve --host` | Bind address (default `127.0.0.1`) |
 
 To continue using a database from an earlier version, set `AKSHAUHINI_DB` to the path of your existing `./akshauhini.sqlite`.
@@ -559,7 +583,17 @@ These protections are provided as is, without warranty; see [License](#license).
 - Local agent transcripts are read-only. Akshauhini never modifies or uploads them; excerpts are shown only in your local browser.
 - Local agent endpoints accept only requests that originate from loopback **and** carry a loopback `Host` header, which prevents DNS rebinding. This applies even when the server is started with `--host 0.0.0.0`.
 - Questions are refused for cloud-tagged Ollama models (`*-cloud`) and non-loopback Ollama URLs unless `AKSHAUHINI_ALLOW_REMOTE_LLM=1` is set.
+- Secrets are redacted before they are stored, shown or sent to a model. See [Secret redaction](#secret-redaction).
 - The web UI loads fonts from Google Fonts when online. This is the only request the office makes outside the local machine; without a connection it falls back to system fonts.
+
+### Secret redaction
+
+Every event is checked for secrets twice: in your application, by the Python SDK before the event is sent, and in the office before it is written to the database. Events sent over HTTP or OpenTelemetry, question answers and local agent transcripts are covered too, so a secret never reaches the database, the browser or a model.
+
+- **Secret fields.** A value stored under a name such as `password`, `api_key`, `token`, `authorization`, `cookie` or `client_secret` is replaced whole. Counters such as `input_tokens` or `max_tokens` are kept.
+- **Secret formats in text.** Anthropic, OpenAI, AWS, GitHub, GitLab, Slack, Google, Stripe and Hugging Face keys, JWTs, `Bearer` and `Authorization` headers, PEM private keys, passwords in URLs (`postgres://user:…@host`) and assignments such as `DB_PASSWORD=…` are replaced wherever they appear, including inside prompts, commands and tool output.
+
+A redacted value reads `[REDACTED:<kind>]`, for example `[REDACTED:openai_key]`, so the trace still shows that a secret was there. Redaction is pattern-based: it catches common formats, not every possible secret, so add your own field names with `AKSHAUHINI_REDACT_KEYS`. Data recorded with an earlier version can be cleaned with [`akshauhini redact`](#redact).
 
 Known limitations and remaining work are tracked in [IMPLEMENTATION_LOG.md](https://github.com/abhineet-pandey/Akshauhini/blob/main/IMPLEMENTATION_LOG.md).
 

@@ -22,6 +22,8 @@ from pathlib import Path
 from threading import Lock
 from typing import Callable, Iterable
 
+from .redact import enabled as redacting, redact_text
+
 ACTIVE_SECONDS = 120          # a transcript written in the last two minutes counts as "active now"
 TIMELINE_LIMIT = 600          # newest events kept per session detail; older ones are counted, not shown
 TEXT_LIMIT = 600              # characters kept per message/tool input in the timeline
@@ -158,6 +160,11 @@ def _clip(text, limit=TEXT_LIMIT):
     if not isinstance(text, str):
         text = json.dumps(text, ensure_ascii=False, default=str)
     text = text.strip()
+    if redacting():   # transcripts are shown in the office and may be sent to a model: keep secrets out of both
+        size, text = len(text), redact_text(text[:limit + 400])
+        if size > limit + 400:
+            text, limit = text[:limit], min(limit, len(text))
+            return text + f"… [+{size - limit} chars]"
     return text if len(text) <= limit else text[:limit] + f"… [+{len(text) - limit} chars]"
 
 
@@ -216,7 +223,7 @@ def parse_claude(path: Path, s: Session):
         s.cwd = s.cwd or r.get("cwd")
         s.version = r.get("version") or s.version
         if kind in ("ai-title", "summary"):
-            s.title = r.get("aiTitle") or r.get("summary") or s.title
+            s.title = _clip(r.get("aiTitle") or r.get("summary"), 200) or s.title
             continue
         message = r.get("message")
         if kind not in ("user", "assistant") or not isinstance(message, dict):
@@ -448,7 +455,7 @@ class LocalAgents:
             s.title = f"Unreadable: {exc}"
         if src.id == "codex":
             s.id = s.id.split("rollout-")[-1][20:] if s.id.startswith("rollout-") else s.id
-            s.title = codex_titles(self.home).get(s.id) or s.title
+            s.title = _clip(codex_titles(self.home).get(s.id), 200) or s.title
         if src.id == "claude-code" and not s.cwd:
             s.cwd = path.parent.name
         with self._lock:

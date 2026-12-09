@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {OfficeEngine,AOEvent} from './engine';
-import {usageLines} from './usage';
+import {usageLines,fmtMs} from './usage';
 
 const ev=(n:number,type:string,data:Record<string,unknown>={},extra:Partial<AOEvent>={}):AOEvent=>
   ({event_id:`e${n}`,run_id:'r',seq:n,type,agent_id:'a',timestamp:new Date(1700000000000+n*1000).toISOString(),data,...extra} as AOEvent);
@@ -39,4 +39,10 @@ describe('token usage split across a call',()=>{
     e.ingest(ev(3,'llm.completed',{output_tokens:2100},{operation_id:'o1'}));
     expect(e.state.agents.a.tokens).toEqual({input:7200,output:2100});
   });
+});
+
+it('shows durations rounded, never as raw floats',()=>{
+  expect(fmtMs(150.40290000615641)).toBe('150 ms');
+  expect(fmtMs(2345)).toBe('2.35 s');
+  expect(fmtMs(Number('x'))).toBe('—');
 });

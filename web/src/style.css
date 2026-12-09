@@ -5,7 +5,7 @@
    component below is theme-agnostic. "Cool" (default) is the original dark
    cyan dev-tool look; "light" is a bright daylight look; "warm" is a light
    cream/brass corporate look. Office.tsx reskins the office canvas to match
-   (see OFFICE_PALETTES); only "light" gives it a light floor. */
+   (see OFFICE_PALETTES); only "light" and "mist" give it a light floor. */
 :root {
   font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
@@ -484,6 +484,123 @@
   --text-strong: #fff8e6;
   --text-mid: #d8ccb0;
   --text-soft: #a89c80;
+}
+
+/* Aurora, fjord and mist: calm, low-saturation themes. Their shared ambient backdrop is near the end of this file. */
+:root[data-theme="aurora"] {
+  --bg-deep: #081013;
+  --bg-base: #0c171b;
+  --bg-surface: #112026;
+  --bg-surface-elevated: #172a31;
+  --bg-card: #13242a;
+  --bg-card-hover: #1a3038;
+  --bg-card-2: #162930;
+  --bg-surface-2: #15272e;
+  --bg-surface-3: #1a2f37;
+  --bg-void: #0a1418;
+  --border: #21393f;
+  --border-light: #315259;
+  --border-glow: rgba(134, 214, 203, 0.26);
+  --accent: #86d6cb;
+  --accent-dim: #5fb3aa;
+  --accent-glow: rgba(134, 214, 203, 0.16);
+  --accent-rgb: 134, 214, 203;
+  --cyan: #9be0d6;
+  --sky: #8fb8d8;
+  --green: #6fc49c;
+  --green-bright: #86d9b4;
+  --green-glow: rgba(111, 196, 156, 0.2);
+  --green-rgb: 111, 196, 156;
+  --amber: #dcbb85;
+  --gold: #e6cf9f;
+  --purple: #b5aaeb;
+  --error: #d9777f;
+  --error-bright: #e9989e;
+  --error-rgb: 217, 119, 127;
+  --muted: #86a0a5;
+  --muted-2: #78939a;
+  --scene-bg: #0a1418;
+  --text: #d6e4e4;
+  --text-strong: #eef7f6;
+  --text-mid: #bdd0d1;
+  --text-soft: #9bb2b5;
+}
+:root[data-theme="fjord"] {
+  --bg-deep: #1a212c;
+  --bg-base: #202936;
+  --bg-surface: #273241;
+  --bg-surface-elevated: #2f3c4d;
+  --bg-card: #2a3646;
+  --bg-card-hover: #344255;
+  --bg-card-2: #2e3b4c;
+  --bg-surface-2: #2c3849;
+  --bg-surface-3: #334154;
+  --bg-void: #1d2531;
+  --border: #38475a;
+  --border-light: #4b5e76;
+  --border-glow: rgba(163, 202, 232, 0.26);
+  --accent: #a3cae8;
+  --accent-dim: #7fa9ca;
+  --accent-glow: rgba(163, 202, 232, 0.16);
+  --accent-rgb: 163, 202, 232;
+  --cyan: #9fd0d3;
+  --sky: #93b8e0;
+  --green: #8fc09a;
+  --green-bright: #a9d4b2;
+  --green-glow: rgba(143, 192, 154, 0.2);
+  --green-rgb: 143, 192, 154;
+  --amber: #e0bb8a;
+  --gold: #ecd09a;
+  --purple: #beaede;
+  --error: #e08a8a;
+  --error-bright: #efa5a5;
+  --error-rgb: 224, 138, 138;
+  --muted: #a0afc1;
+  --muted-2: #98a8bb;
+  --scene-bg: #1c2430;
+  --text: #dde5ee;
+  --text-strong: #f3f7fb;
+  --text-mid: #c6d1de;
+  --text-soft: #adbac9;
+}
+:root[data-theme="mist"] {
+  color-scheme: light;
+  --bg-deep: #d8e4e4;
+  --bg-base: #edf3f3;
+  --bg-surface: #fafdfc;
+  --bg-surface-elevated: #ffffff;
+  --bg-card: #f5f9f8;
+  --bg-card-hover: #e8f0f0;
+  --bg-card-2: #eff5f4;
+  --bg-surface-2: #ebf2f2;
+  --bg-surface-3: #e1ebeb;
+  --bg-void: #dee8e8;
+  --border: #d2dfdf;
+  --border-light: #b9cccd;
+  --border-glow: rgba(43, 109, 120, 0.26);
+  --accent: #2b6d78;
+  --accent-dim: #22565f;
+  --accent-glow: rgba(43, 109, 120, 0.16);
+  --accent-rgb: 43, 109, 120;
+  --cyan: #2b7474;
+  --sky: #35688f;
+  --green: #2f7055;
+  --green-bright: #35795d;
+  --green-glow: rgba(47, 112, 85, 0.2);
+  --green-rgb: 47, 112, 85;
+  --amber: #8c5f22;
+  --gold: #856220;
+  --purple: #6a5ba6;
+  --error: #a8444c;
+  --error-bright: #b54c55;
+  --error-rgb: 168, 68, 76;
+  --muted: #526a6f;
+  --muted-2: #586f74;
+  --scene-bg: #e2ebeb;
+  --text: #24393d;
+  --text-strong: #14272b;
+  --text-mid: #36505a;
+  --text-soft: #4b6469;
 }
 
 * {
@@ -2590,24 +2707,24 @@ body {
   .signal-orb, .live-ping-dot, .activity-dot.live, .pulse-dot { animation: none !important; }
 }
 
-/* Light theme: surfaces above that use literal dark translucent colors instead of tokens. */
-:root[data-theme="light"] .scene-heading {
+/* Light and mist themes: surfaces above that use literal dark translucent colors instead of tokens. */
+:root:is([data-theme="light"], [data-theme="mist"]) .scene-heading {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.4) 100%);
   border-bottom-color: var(--border);
 }
-:root[data-theme="light"] .scene-controls button {
+:root:is([data-theme="light"], [data-theme="mist"]) .scene-controls button {
   background: rgba(255, 255, 255, 0.85);
   border-color: var(--border-light);
 }
-:root[data-theme="light"] .scene-footer { background: rgba(255, 255, 255, 0.95); }
-:root[data-theme="light"] .empty-office {
+:root:is([data-theme="light"], [data-theme="mist"]) .scene-footer { background: rgba(255, 255, 255, 0.95); }
+:root:is([data-theme="light"], [data-theme="mist"]) .empty-office {
   background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 12px 40px rgba(15, 23, 42, 0.14);
 }
-:root[data-theme="light"] .modal-overlay { background: rgba(15, 23, 42, 0.35); }
-:root[data-theme="light"] .expanded-workspace { box-shadow: 0 0 0 20px rgba(233, 239, 246, 0.95); }
-:root[data-theme="light"] .rail { background: rgba(255, 255, 255, 0.88); }
-:root[data-theme="light"] .scene-footer { color: var(--muted); }
+:root:is([data-theme="light"], [data-theme="mist"]) .modal-overlay { background: rgba(15, 23, 42, 0.35); }
+:root:is([data-theme="light"], [data-theme="mist"]) .expanded-workspace { box-shadow: 0 0 0 20px rgba(233, 239, 246, 0.95); }
+:root:is([data-theme="light"], [data-theme="mist"]) .rail { background: rgba(255, 255, 255, 0.88); }
+:root:is([data-theme="light"], [data-theme="mist"]) .scene-footer { color: var(--muted); }
 
 /* Full office: the canvas takes the whole browser window, with every panel hidden. */
 .office-only {
@@ -2917,6 +3034,29 @@ kbd { background: var(--bg-void); border-color: var(--border); }
   .scene-controls { justify-content: flex-start; }
 }
 
+/* ── Aurora, fjord and mist: soft ambient light behind translucent panels ──
+   Static gradients only (no blur), so nothing is recomposited while the office canvas animates. */
+:root[data-theme="aurora"] { --ambient-a: rgba(94, 190, 178, .17); --ambient-b: rgba(142, 128, 222, .15); }
+:root[data-theme="fjord"] { --ambient-a: rgba(134, 180, 220, .15); --ambient-b: rgba(143, 196, 200, .09); }
+:root[data-theme="mist"] { --ambient-a: rgba(110, 182, 184, .26); --ambient-b: rgba(160, 150, 214, .2); }
+:root:is([data-theme="aurora"], [data-theme="fjord"], [data-theme="mist"]) .app {
+  background:
+    radial-gradient(ellipse 60% 55% at 12% 0%, var(--ambient-a), transparent 70%) fixed,
+    radial-gradient(ellipse 55% 60% at 95% 12%, var(--ambient-b), transparent 70%) fixed,
+    var(--bg-base);
+}
+:root:is([data-theme="aurora"], [data-theme="fjord"], [data-theme="mist"]) :is(.inspector, .task-panel, .activity-panel, .work-details > section, .command-overview > div) {
+  background: color-mix(in srgb, var(--bg-card) 74%, transparent);
+}
+:root:is([data-theme="aurora"], [data-theme="fjord"], [data-theme="mist"]) :is(.scene, .inspector, .task-panel, .activity-panel, .work-details > section) {
+  border-color: rgba(var(--accent-rgb), .18);
+  box-shadow: 0 14px 40px rgba(6, 18, 24, .12), inset 0 1px rgba(255, 255, 255, .05);
+}
+:root:is([data-theme="aurora"], [data-theme="fjord"], [data-theme="mist"]) :is(button, select) { box-shadow: none; }
+
+:root[data-theme="mist"] .brand-icon { color: #ffffff; }
+:root:is([data-theme="aurora"], [data-theme="fjord"], [data-theme="mist"]) .honesty { border-color: var(--border); }
+
 /* Original theme keeps the previous plain scene edge. */
 :root[data-theme="original"] .scene::before { display: none; }
 
@@ -3168,3 +3308,10 @@ kbd { background: var(--bg-void); border-color: var(--border); }
   .ins-grid { grid-template-columns: 1fr; }
   .ins-calls th:nth-child(2), .ins-calls td:nth-child(2) { display: none; }
 }
+
+/* ── Light/dark switch at the foot of the rail ─────────────────────────── */
+.rail button.rail-theme { margin-top: auto; }
+.rail-theme + .rail-bottom { margin-top: 0; }
+.rail-theme svg { transition: transform 0.4s ease; }
+.rail-theme:hover svg { transform: rotate(-20deg); }
+@media (prefers-reduced-motion: reduce) { .rail-theme svg { transition: none; } }

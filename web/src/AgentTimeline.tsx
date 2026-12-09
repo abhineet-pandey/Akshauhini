@@ -1,5 +1,6 @@
 import React from 'react';
 import {State} from './engine';
+import {fmtMs} from './usage';
 
 const KIND_COLOR:Record<string,string> = {
   llm:        '#5b8dd9',
@@ -59,7 +60,7 @@ export function AgentTimeline({state,agentId,now}:{state:State;agentId:string;no
             <div
               key={op.id+op.started}
               className="timeline-row"
-              title={`${lbl} · ${op.status}${op.metrics.duration_ms?' · '+String(op.metrics.duration_ms)+'ms':''}`}
+              title={`${lbl} · ${op.status}${op.metrics.duration_ms?' · '+fmtMs(Number(op.metrics.duration_ms)):''}`}
             >
               <div className="timeline-kind">{KIND_LABEL[op.kind]??op.kind}</div>
               <div className="timeline-bar-track">

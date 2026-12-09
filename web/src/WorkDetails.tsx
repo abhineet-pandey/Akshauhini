@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {State} from './engine';
+import {fmtMs} from './usage';
 
 // ── Tool Resources panel ──────────────────────────────────────────────────────
 function ResourcePanel({state}:{state:State}){
@@ -112,7 +113,7 @@ export function Operations({state,agentId}:{state:State;agentId:string}){
               </div>
               <small>{op.id.slice(0,8)}</small>
               {op.metrics.duration_ms!==undefined &&
-                <small>{String(op.metrics.duration_ms)} ms reported</small>}
+                <small>{fmtMs(Number(op.metrics.duration_ms))} reported</small>}
             </article>
           ))
         : <p className="muted">No correlated operations reported.</p>}

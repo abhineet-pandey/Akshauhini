@@ -7,6 +7,9 @@ import {Agent} from './engine';
  * telemetry: `llm.completed` events that report `input_tokens`/`output_tokens` are summed, and local sessions report
  * their transcript totals. Nothing is estimated; an agent that reported nothing says so.
  */
+/** A reported duration for display: 150.4029 ms → "150 ms", 2345 ms → "2.35 s". */
+export const fmtMs=(ms:number)=>!Number.isFinite(ms)?'—':ms>=1000?`${(ms/1000).toFixed(2)} s`:`${Math.round(ms)} ms`;
+
 export const fmtTokens=(n:number)=>n>=1e6?`${(n/1e6).toFixed(n>=1e7?0:1)}M`:n>=1e3?`${(n/1e3).toFixed(n>=1e4?0:1)}k`:String(Math.round(n));
 
 export function usageLines(a:Agent):string[]{

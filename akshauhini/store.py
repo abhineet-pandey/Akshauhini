@@ -2,6 +2,7 @@ import json
 import sqlite3
 from threading import RLock
 from .protocol import Event
+from .redact import redact, redact_data, redact_text
 
 class EventStore:
     def __init__(self, path: str):
@@ -18,6 +19,7 @@ class EventStore:
         with self.lock, self.db:
             for event in events:
                 payload = event.model_dump(mode="json")
+                payload["data"] = redact_data(payload["data"])   # secrets never reach the database
                 existing = self.db.execute("SELECT payload FROM events WHERE event_id=?", (event.event_id,)).fetchone()
                 if existing:
                     if json.loads(existing[0]) != payload:
@@ -73,6 +75,30 @@ class EventStore:
             if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='questions'").fetchone():
                 self.db.execute("DELETE FROM questions WHERE run_id=?", (run_id,))
         return removed
+
+    def redact_existing(self) -> tuple[int, int]:
+        """Remove secrets from events and questions stored before redaction existed (or while it was off).
+
+        Returns (events changed, questions changed). Event ids and order are kept, so replays are unaffected.
+        """
+        events = questions = 0
+        with self.lock, self.db:
+            for seq, payload in self.db.execute("SELECT seq,payload FROM events").fetchall():
+                event = json.loads(payload)
+                cleaned = redact(event.get("data") or {})
+                if cleaned != (event.get("data") or {}):
+                    self.db.execute("UPDATE events SET payload=? WHERE seq=?", (json.dumps({**event, "data": cleaned}), seq))
+                    events += 1
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='questions'").fetchone():
+                rows = self.db.execute("SELECT id,question,answer,findings,progress FROM questions").fetchall()
+                for qid, question, answer, findings, progress in rows:
+                    stored = (question or "", answer, findings and json.loads(findings), progress and json.loads(progress))
+                    cleaned = (redact_text(stored[0]), answer and redact_text(answer), redact(stored[2]), redact(stored[3]))
+                    if cleaned != stored:
+                        self.db.execute("UPDATE questions SET question=?,answer=?,findings=?,progress=? WHERE id=?",
+                                        (cleaned[0], cleaned[1], *(None if v is None else json.dumps(v) for v in cleaned[2:]), qid))
+                        questions += 1
+        return events, questions
 
     def agent_snapshot(self, run_id, agent_id):
         with self.lock:

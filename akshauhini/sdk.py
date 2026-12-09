@@ -9,6 +9,7 @@ from functools import wraps
 from uuid import uuid4
 import httpx
 from .protocol import Event
+from .redact import enabled as redacting, redact_data, redact_text
 from .models import ProgressReport, Connection
 from .responder import Responder
 from .resources import Resource
@@ -148,6 +149,8 @@ def _finish_at_exit(office):
 
 def _clip(text):
     text = str(text)
+    if redacting():   # redact before cutting, so a key split at the limit is still recognised
+        text = redact_text(text[:CONTENT_LIMIT + 400]) + text[CONTENT_LIMIT + 400:]
     return text if len(text) <= CONTENT_LIMIT else text[:CONTENT_LIMIT] + f"… [{len(text) - CONTENT_LIMIT} more characters]"
 
 
@@ -222,7 +225,8 @@ class Office:
         return self.emit("run.failed" if status == "failed" else "run.completed", **data)
 
     def emit(self, event_type, agent_id=None, task_id=None, operation_id=None, **data):
-        event = Event(run_id=self.run_id, type=event_type, agent_id=agent_id, task_id=task_id, operation_id=operation_id, data=data)
+        # Secrets are removed here as well as in the office, so they never leave this process.
+        event = Event(run_id=self.run_id, type=event_type, agent_id=agent_id, task_id=task_id, operation_id=operation_id, data=redact_data(data))
         try:
             self.client.post(f"{self.endpoint}/api/events", json=[event.model_dump(mode="json")]).raise_for_status()
         except httpx.HTTPError as exc:
